@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import './App.css'
 
 const DEFAULT_TOP_K = 5
-const DEFAULT_THRESHOLD = 0
+const DEFAULT_THRESHOLD = 0.3
 
 async function apiRequest(endpoint, options = {}) {
   let response
@@ -20,26 +20,25 @@ async function apiRequest(endpoint, options = {}) {
 
   if (response.status !== 204) {
     const contentType = response.headers.get('content-type') || ''
-
     result = contentType.includes('application/json')
       ? await response.json()
       : await response.text()
   }
 
   if (!response.ok) {
-    let errorMessage = `Request failed (${response.status}).`
+    let message = `Request failed (${response.status}).`
 
     if (result && typeof result === 'object') {
       if (typeof result.detail === 'string') {
-        errorMessage = result.detail
+        message = result.detail
       } else if (Array.isArray(result.detail)) {
-        errorMessage = result.detail
+        message = result.detail
           .map((item) => item.msg || 'Validation error')
           .join('; ')
       }
     }
 
-    throw new Error(errorMessage)
+    throw new Error(message)
   }
 
   return result
@@ -47,17 +46,13 @@ async function apiRequest(endpoint, options = {}) {
 
 function formatSimilarity(value) {
   const score = Number(value)
-
-  if (!Number.isFinite(score)) {
-    return 'N/A'
-  }
-
-  return `${(score * 100).toFixed(2)}%`
+  return Number.isFinite(score)
+    ? `${(score * 100).toFixed(2)}%`
+    : 'N/A'
 }
 
 function formatDuration(value) {
   const duration = Number(value)
-
   return Number.isFinite(duration)
     ? `${duration.toFixed(2)} ms`
     : 'N/A'
@@ -66,14 +61,8 @@ function formatDuration(value) {
 function formatUptime(value) {
   const seconds = Number(value)
 
-  if (!Number.isFinite(seconds)) {
-    return 'N/A'
-  }
-
-  if (seconds < 60) {
-    return `${Math.floor(seconds)} sec`
-  }
-
+  if (!Number.isFinite(seconds)) return 'N/A'
+  if (seconds < 60) return `${Math.floor(seconds)} sec`
   if (seconds < 3600) {
     return `${Math.floor(seconds / 60)} min`
   }
@@ -83,10 +72,19 @@ function formatUptime(value) {
   )} min`
 }
 
-function Message({ message, isError = false }) {
-  if (!message) {
+function safeWebUrl(value) {
+  try {
+    const url = new URL(String(value))
+    return ['http:', 'https:'].includes(url.protocol)
+      ? url.href
+      : null
+  } catch {
     return null
   }
+}
+
+function Message({ message, isError = false }) {
+  if (!message) return null
 
   return (
     <p
@@ -109,6 +107,203 @@ function StatCard({ label, value, description }) {
         <span className="stat-description">{description}</span>
       )}
     </article>
+  )
+}
+
+function AgentRoutePanel({
+  route,
+  routingReason,
+  webSearchUsed,
+  webSearchLatency,
+}) {
+  if (!route) return null
+
+  const routeConfig = {
+    documents: {
+      label: 'Document Evidence',
+      description: 'Answer generated from uploaded documents.',
+      background: '#eef9f3',
+      color: '#237c54',
+    },
+    web: {
+      label: 'Web Search',
+      description: 'Answer generated using external web evidence.',
+      background: '#e9edff',
+      color: '#5366c8',
+    },
+    refusal: {
+      label: 'Safe Refusal',
+      description: 'The agent could not provide a supported answer.',
+      background: '#fff2f4',
+      color: '#bc4054',
+    },
+  }
+
+  const config = routeConfig[route] || routeConfig.refusal
+
+  return (
+    <div
+      style={{
+        marginTop: 18,
+        padding: 17,
+        border: '1px solid #e3e9f3',
+        borderRadius: 12,
+        background: '#fbfcff',
+      }}
+    >
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 10,
+        }}
+      >
+        <strong style={{ fontSize: 13, color: '#253653' }}>
+          Agent Routing Decision
+        </strong>
+
+        <span
+          style={{
+            padding: '7px 11px',
+            borderRadius: 8,
+            fontSize: 11,
+            fontWeight: 800,
+            background: config.background,
+            color: config.color,
+          }}
+        >
+          {config.label}
+        </span>
+      </div>
+
+      <p
+        style={{
+          margin: '12px 0 0',
+          color: '#53617a',
+          fontSize: 12,
+          lineHeight: 1.7,
+        }}
+      >
+        {config.description}
+      </p>
+
+      {routingReason && (
+        <p
+          style={{
+            margin: '9px 0 0',
+            color: '#53617a',
+            fontSize: 12,
+            lineHeight: 1.7,
+          }}
+        >
+          <strong>Routing reason:</strong> {routingReason}
+        </p>
+      )}
+
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: 12,
+          marginTop: 14,
+        }}
+      >
+        <span className="feature-tag">
+          Web Search: {webSearchUsed ? 'Used' : 'Not Used'}
+        </span>
+
+        <span className="feature-tag">
+          Web Latency: {formatDuration(webSearchLatency)}
+        </span>
+      </div>
+    </div>
+  )
+}
+
+function WebSources({ sources }) {
+  return (
+    <div style={{ marginBottom: 24 }}>
+      <h3
+        style={{
+          margin: '0 0 15px',
+          color: '#283652',
+          fontSize: 13,
+        }}
+      >
+        External Web Sources
+      </h3>
+
+      {sources.length === 0 ? (
+        <p className="empty-state">
+          No web sources used for this answer.
+        </p>
+      ) : (
+        <div className="citation-list">
+          {sources.map((source, index) => {
+            const validUrl = safeWebUrl(source.url)
+
+            return (
+              <article
+                className="citation-item"
+                key={`${source.source_id || 'web'}-${index}`}
+              >
+                <span className="source-id">
+                  {source.source_id || `W${index + 1}`}
+                </span>
+
+                <div
+                  className="citation-info"
+                  style={{ flex: 1, minWidth: 0 }}
+                >
+                  <strong>
+                    {source.title || 'Untitled web source'}
+                  </strong>
+
+                  {validUrl && (
+                    <a
+                      href={validUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{
+                        color: '#5266d2',
+                        fontSize: 12,
+                        fontWeight: 600,
+                        overflowWrap: 'anywhere',
+                        textDecoration: 'underline',
+                      }}
+                    >
+                      {validUrl}
+                    </a>
+                  )}
+
+                  {source.published_date && (
+                    <span>
+                      Published: {source.published_date}
+                    </span>
+                  )}
+
+                  {source.snippet && (
+                    <p
+                      style={{
+                        margin: '5px 0 0',
+                        color: '#53617a',
+                        fontSize: 12,
+                        lineHeight: 1.7,
+                        overflowWrap: 'anywhere',
+                      }}
+                    >
+                      {source.snippet}
+                    </p>
+                  )}
+                </div>
+              </article>
+            )
+          })}
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -135,6 +330,13 @@ function App() {
   const [retrievedChunks, setRetrievedChunks] = useState([])
   const [retrievedCount, setRetrievedCount] = useState(0)
   const [hasAsked, setHasAsked] = useState(false)
+
+  // Assignment 07: Agentic Web Search
+  const [webSources, setWebSources] = useState([])
+  const [agentRoute, setAgentRoute] = useState(null)
+  const [routingReason, setRoutingReason] = useState('')
+  const [webSearchUsed, setWebSearchUsed] = useState(false)
+  const [webSearchLatency, setWebSearchLatency] = useState(0)
 
   const [metrics, setMetrics] = useState(null)
   const [metricsLoading, setMetricsLoading] = useState(false)
@@ -205,7 +407,9 @@ function App() {
       .toLowerCase()
 
     if (!['pdf', 'docx'].includes(extension)) {
-      setDocumentMessage('Only PDF and DOCX files are supported.')
+      setDocumentMessage(
+        'Only PDF and DOCX files are supported.'
+      )
       setDocumentError(true)
       return
     }
@@ -231,9 +435,7 @@ function App() {
 
       const fileInput = document.getElementById('documentFile')
 
-      if (fileInput) {
-        fileInput.value = ''
-      }
+      if (fileInput) fileInput.value = ''
 
       await loadDocuments()
       await loadMetrics()
@@ -250,9 +452,7 @@ function App() {
       `Delete "${filename}" and all its stored chunks?`
     )
 
-    if (!confirmed) {
-      return
-    }
+    if (!confirmed) return
 
     setDeletingId(documentId)
     setDocumentMessage('')
@@ -263,7 +463,9 @@ function App() {
         { method: 'DELETE' }
       )
 
-      setDocumentMessage(`"${filename}" deleted successfully.`)
+      setDocumentMessage(
+        `"${filename}" deleted successfully.`
+      )
       setDocumentError(false)
 
       await loadDocuments()
@@ -289,11 +491,22 @@ function App() {
 
     setAsking(true)
     setHasAsked(true)
+
     setAnswer('')
     setCitations([])
     setRetrievedChunks([])
     setRetrievedCount(0)
-    setQuestionMessage('Retrieving relevant document chunks...')
+
+    // Clear previous agent results.
+    setWebSources([])
+    setAgentRoute(null)
+    setRoutingReason('')
+    setWebSearchUsed(false)
+    setWebSearchLatency(0)
+
+    setQuestionMessage(
+      'Agent is evaluating documents and deciding whether web search is needed...'
+    )
     setQuestionError(false)
 
     try {
@@ -314,13 +527,34 @@ function App() {
         : []
 
       setAnswer(result?.answer || 'No answer returned.')
-      setCitations(
-        Array.isArray(result?.citations) ? result.citations : []
-      )
-      setRetrievedChunks(chunks)
-      setRetrievedCount(result?.retrieved_count ?? chunks.length)
 
-      setQuestionMessage('Question processed successfully.')
+      setCitations(
+        Array.isArray(result?.citations)
+          ? result.citations
+          : []
+      )
+
+      setRetrievedChunks(chunks)
+      setRetrievedCount(
+        result?.retrieved_count ?? chunks.length
+      )
+
+      setWebSources(
+        Array.isArray(result?.web_sources)
+          ? result.web_sources
+          : []
+      )
+
+      setAgentRoute(result?.route || null)
+      setRoutingReason(result?.routing_reason || '')
+      setWebSearchUsed(result?.web_search_used === true)
+      setWebSearchLatency(
+        Number(result?.web_search_latency_ms) || 0
+      )
+
+      setQuestionMessage(
+        'Agentic question processed successfully.'
+      )
       setQuestionError(false)
 
       await loadMetrics()
@@ -343,11 +577,14 @@ function App() {
           <div className="brand-mark">R</div>
           <div>
             <strong>Production RAG</strong>
-            <span>Knowledge Intelligence</span>
+            <span>Agentic Knowledge Intelligence</span>
           </div>
         </div>
 
-        <nav className="sidebar-nav" aria-label="Dashboard navigation">
+        <nav
+          className="sidebar-nav"
+          aria-label="Dashboard navigation"
+        >
           <a href="#overview" className="nav-item">
             Overview
           </a>
@@ -366,7 +603,10 @@ function App() {
         </nav>
 
         <div className="sidebar-footer">
-          <span className="sidebar-footer-label">Backend status</span>
+          <span className="sidebar-footer-label">
+            Backend status
+          </span>
+
           <div
             className={`api-status ${
               apiOnline === true
@@ -383,6 +623,7 @@ function App() {
                 ? 'API Offline'
                 : 'Checking API...'}
           </div>
+
           <button
             className="text-button"
             type="button"
@@ -396,25 +637,31 @@ function App() {
       <main className="main-content">
         <header className="page-header" id="overview">
           <div>
-            <p className="eyebrow">AI KNOWLEDGE WORKSPACE</p>
-            <h1>RAG Dashboard</h1>
+            <p className="eyebrow">
+              AGENTIC AI KNOWLEDGE WORKSPACE
+            </p>
+            <h1>Agentic RAG Dashboard</h1>
             <p className="page-subtitle">
-              Manage documents, ask grounded questions and inspect
-              the evidence behind every answer.
+              Ask questions using uploaded documents or
+              automatically searched web evidence.
             </p>
           </div>
 
           <div className="header-badge">
-            React + FastAPI
+            React + FastAPI + Groq + Tavily
           </div>
         </header>
 
-        <section className="overview-grid" aria-label="Overview">
+        <section
+          className="overview-grid"
+          aria-label="Overview"
+        >
           <StatCard
             label="Indexed Documents"
             value={documents.length}
             description="Available knowledge sources"
           />
+
           <StatCard
             label="Indexed Chunks"
             value={documents.reduce(
@@ -424,11 +671,13 @@ function App() {
             )}
             description="Across uploaded documents"
           />
+
           <StatCard
             label="Retrieved Chunks"
             value={retrievedCount}
             description="Most recent question"
           />
+
           <StatCard
             label="API Requests"
             value={requestMetrics.total ?? '—'}
@@ -444,6 +693,7 @@ function App() {
                 <h2>Documents</h2>
                 <p>Upload PDF or DOCX files for retrieval.</p>
               </div>
+
               <button
                 className="secondary-button"
                 type="button"
@@ -458,7 +708,10 @@ function App() {
               className="upload-form"
               onSubmit={handleUpload}
             >
-              <label htmlFor="documentFile" className="upload-area">
+              <label
+                htmlFor="documentFile"
+                className="upload-area"
+              >
                 <span className="upload-icon">↑</span>
                 <strong>
                   {selectedFile
@@ -473,7 +726,9 @@ function App() {
                 type="file"
                 accept=".pdf,.docx"
                 onChange={(event) =>
-                  setSelectedFile(event.target.files?.[0] || null)
+                  setSelectedFile(
+                    event.target.files?.[0] || null
+                  )
                 }
               />
 
@@ -497,14 +752,17 @@ function App() {
               <h3>Uploaded Documents</h3>
 
               {documentsLoading && (
-                <p className="empty-state">Loading documents...</p>
-              )}
-
-              {!documentsLoading && documents.length === 0 && (
                 <p className="empty-state">
-                  No documents uploaded yet.
+                  Loading documents...
                 </p>
               )}
+
+              {!documentsLoading &&
+                documents.length === 0 && (
+                  <p className="empty-state">
+                    No documents uploaded yet.
+                  </p>
+                )}
 
               {!documentsLoading &&
                 documents.map((item) => {
@@ -527,13 +785,17 @@ function App() {
                       key={documentId || filename}
                     >
                       <div className="document-icon">
-                        {filename.toLowerCase().endsWith('.pdf')
+                        {filename
+                          .toLowerCase()
+                          .endsWith('.pdf')
                           ? 'PDF'
                           : 'DOC'}
                       </div>
 
                       <div className="document-details">
-                        <strong title={filename}>{filename}</strong>
+                        <strong title={filename}>
+                          {filename}
+                        </strong>
                         <span>
                           {chunkCount !== undefined
                             ? `${chunkCount} chunks indexed`
@@ -545,9 +807,14 @@ function App() {
                         <button
                           className="danger-button"
                           type="button"
-                          disabled={deletingId === documentId}
+                          disabled={
+                            deletingId === documentId
+                          }
                           onClick={() =>
-                            handleDelete(documentId, filename)
+                            handleDelete(
+                              documentId,
+                              filename
+                            )
                           }
                         >
                           {deletingId === documentId
@@ -561,19 +828,32 @@ function App() {
             </div>
           </section>
 
-          <section className="panel assistant-panel" id="assistant">
+          <section
+            className="panel assistant-panel"
+            id="assistant"
+          >
             <div className="section-heading">
               <div>
-                <p className="eyebrow">GROUNDED ANSWERS</p>
-                <h2>Ask Your Documents</h2>
+                <p className="eyebrow">
+                  INTELLIGENT EVIDENCE ROUTING
+                </p>
+                <h2>Ask AI Agent</h2>
                 <p>
                   Ask in English or Roman Urdu.
+                  The agent selects document evidence,
+                  web search or safe refusal.
                 </p>
               </div>
-              <span className="feature-tag">RAG Enabled</span>
+
+              <span className="feature-tag">
+                Agentic Web Search
+              </span>
             </div>
 
-            <form className="question-form" onSubmit={handleAsk}>
+            <form
+              className="question-form"
+              onSubmit={handleAsk}
+            >
               <label htmlFor="questionInput">
                 Your question
               </label>
@@ -584,8 +864,9 @@ function App() {
                 onChange={(event) =>
                   setQuestion(event.target.value)
                 }
-                placeholder="Example: How many annual leave days do permanent employees get?"
+                placeholder="Ask about an uploaded policy, or try: What is the latest stable Python version?"
                 rows={5}
+                maxLength={2000}
               />
 
               <div className="settings-grid">
@@ -629,7 +910,9 @@ function App() {
                 type="submit"
                 disabled={asking}
               >
-                {asking ? 'Generating Answer...' : 'Ask Question'}
+                {asking
+                  ? 'Agent is Processing...'
+                  : 'Ask AI Agent'}
               </button>
             </form>
 
@@ -641,31 +924,51 @@ function App() {
             <div className="answer-section">
               <div className="answer-heading">
                 <h3>AI Answer</h3>
+
                 {hasAsked && (
                   <span className="feature-tag">
-                    {asking ? 'Processing' : 'Latest Result'}
+                    {asking
+                      ? 'Processing'
+                      : 'Latest Result'}
                   </span>
                 )}
               </div>
 
-              <div className="answer-box" aria-live="polite">
+              <div
+                className="answer-box"
+                aria-live="polite"
+              >
                 {asking
-                  ? 'Retrieving evidence and generating an answer...'
+                  ? 'Retrieving evidence, evaluating the route and generating an answer...'
                   : answer ||
-                    'Your document-grounded answer will appear here.'}
+                    'Your evidence-grounded answer will appear here.'}
               </div>
+
+              {!asking && hasAsked && agentRoute && (
+                <AgentRoutePanel
+                  route={agentRoute}
+                  routingReason={routingReason}
+                  webSearchUsed={webSearchUsed}
+                  webSearchLatency={webSearchLatency}
+                />
+              )}
             </div>
           </section>
         </div>
 
-        <section className="panel evidence-panel" id="sources">
+        <section
+          className="panel evidence-panel"
+          id="sources"
+        >
           <div className="section-heading">
             <div>
-              <p className="eyebrow">TRANSPARENT RETRIEVAL</p>
+              <p className="eyebrow">
+                TRANSPARENT EVIDENCE
+              </p>
               <h2>Sources &amp; Evidence</h2>
               <p>
-                Inspect citations and the actual document chunks
-                retrieved for your question.
+                Inspect document citations, web links and
+                retrieved chunks separately.
               </p>
             </div>
 
@@ -674,18 +977,21 @@ function App() {
             </span>
           </div>
 
+          <WebSources sources={webSources} />
+
           <div className="evidence-grid">
             <div className="citations-section">
-              <h3>Source Citations</h3>
+              <h3>Document Citations</h3>
 
               {citations.length === 0 ? (
                 <p className="empty-state">
-                  No citations available.
+                  No document citations used for this answer.
                 </p>
               ) : (
                 <div className="citation-list">
                   {citations.map((citation, index) => {
-                    const metadata = citation.metadata || {}
+                    const metadata =
+                      citation.metadata || {}
 
                     return (
                       <article
@@ -693,18 +999,23 @@ function App() {
                         key={`${citation.chunk_id || 'source'}-${index}`}
                       >
                         <span className="source-id">
-                          {citation.source_id || `S${index + 1}`}
+                          {citation.source_id ||
+                            `S${index + 1}`}
                         </span>
 
                         <div className="citation-info">
                           <strong>
-                            {metadata.filename || 'Unknown file'}
+                            {metadata.filename ||
+                              'Unknown file'}
                           </strong>
+
                           <span>
                             Page: {metadata.page ?? 'N/A'}
                           </span>
+
                           <small>
-                            Chunk ID: {citation.chunk_id || 'N/A'}
+                            Chunk ID:{' '}
+                            {citation.chunk_id || 'N/A'}
                           </small>
                         </div>
                       </article>
@@ -724,7 +1035,8 @@ function App() {
               ) : (
                 <div className="chunk-list">
                   {retrievedChunks.map((chunk, index) => {
-                    const metadata = chunk.metadata || {}
+                    const metadata =
+                      chunk.metadata || {}
 
                     return (
                       <article
@@ -732,7 +1044,9 @@ function App() {
                         key={`${chunk.id || 'chunk'}-${index}`}
                       >
                         <div className="chunk-header">
-                          <strong>Chunk {index + 1}</strong>
+                          <strong>
+                            Chunk {index + 1}
+                          </strong>
 
                           <span className="score">
                             Similarity:{' '}
@@ -744,7 +1058,8 @@ function App() {
 
                         <div className="chunk-meta">
                           <span>
-                            {metadata.filename || 'Unknown file'}
+                            {metadata.filename ||
+                              'Unknown file'}
                           </span>
                           <span>
                             Page {metadata.page ?? 'N/A'}
@@ -752,7 +1067,8 @@ function App() {
                         </div>
 
                         <p className="chunk-text">
-                          {chunk.text || 'No text available.'}
+                          {chunk.text ||
+                            'No text available.'}
                         </p>
                       </article>
                     )
@@ -763,10 +1079,15 @@ function App() {
           </div>
         </section>
 
-        <section className="panel monitoring-panel" id="monitoring">
+        <section
+          className="panel monitoring-panel"
+          id="monitoring"
+        >
           <div className="section-heading">
             <div>
-              <p className="eyebrow">OBSERVABILITY</p>
+              <p className="eyebrow">
+                OBSERVABILITY
+              </p>
               <h2>API &amp; RAG Monitoring</h2>
               <p>
                 Backend metrics since the last server restart.
@@ -779,18 +1100,25 @@ function App() {
               onClick={loadMetrics}
               disabled={metricsLoading}
             >
-              {metricsLoading ? 'Refreshing...' : 'Refresh Metrics'}
+              {metricsLoading
+                ? 'Refreshing...'
+                : 'Refresh Metrics'}
             </button>
           </div>
 
           {metricsError && (
-            <Message message={metricsError} isError />
+            <Message
+              message={metricsError}
+              isError
+            />
           )}
 
           <div className="monitoring-grid">
             <StatCard
               label="Backend Uptime"
-              value={formatUptime(metrics?.uptime_seconds)}
+              value={formatUptime(
+                metrics?.uptime_seconds
+              )}
             />
 
             <StatCard
@@ -836,13 +1164,14 @@ function App() {
           </div>
 
           <p className="monitoring-note">
-            Metrics are maintained in memory and reset when the
-            FastAPI server restarts.
+            Metrics are maintained in memory and reset
+            when the FastAPI server restarts.
           </p>
         </section>
 
         <footer className="app-footer">
-          Production RAG Service · React + Vite · FastAPI
+          Production RAG Service · Agentic Web Search ·
+          React + FastAPI
         </footer>
       </main>
     </div>

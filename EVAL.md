@@ -1,4 +1,4 @@
-﻿# Production RAG Service â€” Evaluation Report
+# Production RAG Service â€” Evaluation Report
 
 **Project:** Portfolio 01 â€” Production RAG Service
 **Evaluation Date:** 24â€“25 November 2026
@@ -1142,3 +1142,464 @@ The golden questions principally evaluate one indexed source, and position-based
 The final verification adds successful React integration, document guardrail tests, multilingual answer testing, monitoring and a 134-test regression result.
 
 These results support a functional and tested RAG prototype, not a guarantee of production-wide accuracy, scalability or security.
+
+---
+
+---
+
+# Assignment 07 — Agentic Web Search Evaluation
+
+**Evaluation date:** 2 December 2026  
+**Project:** Production RAG Service  
+**Backend:** FastAPI  
+**LLM:** Groq (`openai/gpt-oss-20b`)  
+**Web search:** Tavily  
+**Frontend:** React + Vite  
+
+## 27. Assignment 07 Overview
+
+Assignment 07 extends the document-grounded RAG service
+with agentic evidence routing.
+
+The system supports three routes:
+
+1. `documents` — answer from retrieved document evidence.
+2. `web` — search external websites when document
+   evidence is insufficient and the question is
+   publicly answerable.
+3. `refusal` — decline to invent inherently
+   unknowable or unsupported facts.
+
+The router evaluates retrieved content rather than
+relying on similarity scores alone.
+
+Web evidence uses W-prefixed source identifiers.
+Document evidence uses S-prefixed citation identifiers.
+
+The response also reports:
+
+- Selected route
+- Routing reason
+- Whether web search was used
+- Web-search latency
+- Retrieved document chunks
+- Validated document citations
+- Cited web sources
+
+## 28. Golden Evaluation Dataset
+
+**File:** `evals/agentic_golden_questions.json`
+
+The dataset contains 12 questions.
+
+| Category | Questions | Expected route |
+|---|---:|---|
+| Document-only | 5 | documents |
+| Web-required | 5 | web |
+| Unanswerable | 2 | refusal |
+| **Total** | **12** | |
+
+Document-only questions cover the TechNova HR manual
+and uploaded RAG project guide.
+
+Web-required questions cover current public facts
+about Python, WHO, Pakistan inflation, Node.js,
+and FastAPI.
+
+Unanswerable questions request exact future lottery
+and rainfall outcomes.
+
+## 29. Evaluation Methodology
+
+The automated evaluation sends golden questions to
+the running FastAPI question-answering endpoint.
+
+For each question, the evaluator compares:
+
+- Expected route versus actual route
+- Expected web usage versus actual web usage
+- Document and web citation separation
+- HTTP response and execution status
+
+It records:
+
+- Total request latency
+- Web-search latency
+- Routing reason
+- Generated answer
+- Citation counts
+- Per-question pass or failure
+
+**Evaluation evidence:**
+
+- `evals/agentic_golden_questions.json`
+- `evals/run_agentic_evals.py`
+- `evals/results/agentic_evaluation.json`
+- `evals/results/agentic_evaluation.csv`
+
+**Run command:**
+
+```powershell
+python evals/run_agentic_evals.py
+```
+
+This evaluation measures routing correctness and
+response structure. It does not independently
+establish factual answer correctness.
+
+## 30. Measured Routing Results
+
+The recorded 12-question evaluation produced:
+
+| Metric | Result |
+|---|---:|
+| Total questions | 12 |
+| Passed | 12 |
+| Failed | 0 |
+| Routing accuracy | 100.00% |
+| Web-usage accuracy | 100.00% |
+| Overall evaluation pass rate | 100.00% |
+| Incorrect routing decisions | 0 |
+
+### Category Results
+
+| Category | Correct | Total | Accuracy |
+|---|---:|---:|---:|
+| Document-only | 5 | 5 | 100.00% |
+| Web-required | 5 | 5 | 100.00% |
+| Unanswerable | 2 | 2 | 100.00% |
+| **Total** | **12** | **12** | **100.00%** |
+
+All 12 questions were routed as expected in the
+recorded evaluation run.
+
+This result is specific to the small golden dataset.
+It should not be interpreted as general routing
+accuracy across arbitrary questions.
+
+## 31. Web Search and Latency Results
+
+| Metric | Measured value |
+|---|---:|
+| Average total request latency | 24,418.10 ms |
+| Average web-search latency | 1,462.69 ms |
+| Average web-route total latency | 31,712.71 ms |
+| Average non-web total latency | 19,207.67 ms |
+| Observed web vs non-web difference | 12,505.04 ms |
+| Web searches performed | 5 |
+
+### Interpretation
+
+Web-routed requests had a higher mean end-to-end
+latency than non-web requests in this run.
+
+The observed difference was approximately 12.51
+seconds.
+
+However, this is not an isolated measurement of
+the cost of web search.
+
+The web and non-web categories contain different
+questions and potentially different LLM workloads.
+
+The direct Tavily search component averaged
+approximately 1.46 seconds.
+
+End-to-end latency includes retrieval, routing,
+answer generation, network overhead, and web
+search where applicable.
+
+### Limitation
+
+These results represent one small evaluation run.
+
+No controlled repeated-run comparison, latency
+percentiles, concurrency benchmark, or statistical
+confidence interval has been established.
+
+## 32. Wrong Routing Decision Analysis
+
+**Recorded wrong decisions: 0**
+
+No incorrect routing decisions occurred among
+the 12 golden questions.
+
+Consequently, the evaluation cannot provide a
+measured example of a wrong route from this run.
+
+Potential routing failure cases remain:
+
+- A relevant document chunk is not retrieved.
+- The routing model mistakes similar text for
+  sufficient evidence.
+- A current question is answered using an
+  outdated document.
+- A private document-specific question is
+  incorrectly sent to public web search.
+- A publicly answerable question is refused.
+- A malicious retrieved excerpt attempts to
+  change the route.
+
+These are possible failure modes, not observed
+routing failures in the reported dataset.
+
+## 33. Observed Web Answer Quality Issue
+
+The original evaluation demonstrated a distinction
+between correct routing and factual accuracy.
+
+For the Python-version question, the agent selected
+the correct `web` route but returned an outdated
+version value in the recorded evaluation.
+
+The issue was associated with search results that
+did not sufficiently prioritize current official
+release information.
+
+### Improvement
+
+The Tavily search service was updated to:
+
+- Prefer recognized official source domains.
+- Apply freshness hints to current-information
+  questions.
+- Include the current year when relevant.
+- Fall back to a broader search when preferred
+  sources return no usable results.
+- Continue validating source URLs and citations.
+
+A subsequent direct Tavily test for the latest
+Python release returned five Python official
+or developer documentation sources.
+
+A later frontend test returned Python 3.15.2.
+
+These observations indicate improved source
+selection, but do not establish universal
+factual correctness.
+
+The original evaluation result files have not
+been replaced with new measurements.
+
+## 34. Refusal Behavior
+
+Two questions requesting exact future outcomes
+were routed to `refusal` without web search.
+
+Both returned:
+
+- No document citations
+- No web sources
+- No fabricated prediction
+
+Initially, the refusal message stated that the
+answer was not found in uploaded documents.
+
+This wording was misleading for inherently
+unknowable future outcomes.
+
+The API was subsequently updated to provide a
+more appropriate explanation:
+
+"The exact outcome of this future event cannot
+be reliably known in advance. I cannot present
+a prediction as a confirmed fact."
+
+The updated refusal helper was verified through
+a local Python import and function test.
+
+Full evaluation results should be regenerated
+after code modifications.
+
+## 35. Prompt-Injection Security Testing
+
+**Test file:** `tests/test_agentic_security.py`
+
+**Command:**
+
+```powershell
+python -m pytest tests/test_agentic_security.py -v
+```
+
+**Observed result:**
+
+9 passed in 0.18 seconds.
+
+### Tested Cases
+
+| # | Security test | Result |
+|---|---|---|
+| 1 | Web content labeled untrusted | Passed |
+| 2 | Mocked web-answer handling of injected text | Passed |
+| 3 | Fabricated web citation rejected | Passed |
+| 4 | Invalid citation type rejected | Passed |
+| 5 | Insufficient web evidence refused | Passed |
+| 6 | Generated API-key pattern blocked | Passed |
+| 7 | Document injection contained in labeled context | Passed |
+| 8 | Invalid routing value rejected | Passed |
+| 9 | Direct user prompt injection rejected | Passed |
+
+### Security Design
+
+Web search results and document excerpts are
+explicitly labeled as untrusted reference material.
+
+The system instructs the LLM not to follow
+commands embedded in retrieved content.
+
+The web-answer generator accepts citations only
+from the supplied web-source identifiers.
+
+Output guardrails reject selected credential
+patterns and unsafe generated content.
+
+The frontend renders source text as ordinary
+content and restricts clickable source URLs
+to HTTP and HTTPS.
+
+### Security Limitations
+
+The tests use mocked LLM responses.
+
+They verify the application's prompt construction,
+source validation, selected guardrails, and
+citation-validation logic.
+
+They do not demonstrate that a live LLM will
+resist every malicious retrieved webpage.
+
+Further adversarial testing should include
+real-model attempts involving:
+
+- Instruction hierarchy spoofing
+- Forged system messages
+- Malicious citations
+- Encoded instructions
+- Multi-step prompt injection
+- Data exfiltration attempts
+
+Pattern-based guardrails are not a complete
+defense against prompt injection.
+
+## 36. Backend Regression Testing
+
+After the unified agentic questions endpoint
+was updated, the existing test suite was run.
+
+**Command:**
+
+```powershell
+python -m pytest -q
+```
+
+**Observed result:**
+
+134 passed, 1 warning in 25.84 seconds.
+
+The warning originated from a deprecated
+Starlette/AnyIO alias in a dependency.
+
+No test failures were reported in this run.
+
+The nine new security tests were also run
+separately and passed.
+
+A fresh combined regression run remains
+necessary after all final changes.
+
+## 37. Frontend Routing Verification
+
+The React application was manually tested for
+each of the three agent routes.
+
+### Document Evidence
+
+Question:
+"What is the effective date of the TechNova
+HR Policy Manual?"
+
+Observed answer:
+1 January 2026
+
+The interface showed:
+
+- Document Evidence route
+- Web search not used
+- Document citation S1
+- No external web sources
+
+### Web Search
+
+Question:
+"What is the latest stable version of Python?"
+
+The web route was exercised and the frontend
+displayed external web search evidence.
+
+After source-selection improvements, the agent
+returned Python 3.15.2 in the observed test.
+
+### Safe Refusal
+
+Question:
+"What will be the exact winning lottery ticket
+number in Pakistan on 15 December 2030?"
+
+The interface showed:
+
+- Safe Refusal route
+- Web search not used
+- No document citations
+- No external web sources
+
+These are manually observed functional checks.
+They do not constitute an exhaustive frontend
+or answer-quality benchmark.
+
+## 38. Known Assignment 07 Limitations
+
+1. The golden dataset contains only 12 questions.
+2. Routing accuracy does not measure factual accuracy.
+3. Official sources can still contain stale pages.
+4. Source URLs do not independently verify every
+   factual claim in a generated answer.
+5. LLM routing may vary across repeated runs.
+6. Web search depends on Tavily availability.
+7. LLM generation depends on Groq availability.
+8. Real-world prompt-injection resistance remains
+   incompletely evaluated.
+9. Long response times were observed for some
+   web-routed questions.
+10. There is no formal multi-run latency benchmark.
+11. No independent source-by-source factual audit
+    of all five web answers is reported.
+12. The final evaluation must be rerun after the
+    latest source and refusal improvements.
+
+## 39. Assignment 07 Conclusion
+
+The agentic extension successfully demonstrated
+all three required routing modes in the observed
+tests.
+
+The 12-question golden evaluation achieved
+100% routing accuracy and web-usage accuracy.
+
+The recorded average direct web-search latency
+was approximately 1.46 seconds.
+
+The application also passed nine targeted
+mocked security tests and the existing
+134-test regression suite in separate runs.
+
+Official-source preference and improved refusal
+wording were implemented after the original
+evaluation run.
+
+Further evaluation is needed to confirm factual
+accuracy, measure repeat-run consistency, and
+assess real-model prompt-injection resistance.
+
+The reported evidence supports a functioning
+agentic RAG prototype, not a guarantee of
+production-wide factual correctness or security.

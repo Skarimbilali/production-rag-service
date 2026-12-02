@@ -1,0 +1,126 @@
+
+[
+  {
+    "id": "A07-Q001",
+    "category": "document_only",
+    "question": "What is the effective date of the TechNova HR Policy Manual?",
+    "answerable": true,
+    "expected_route": "documents",
+    "expected_web_search_used": false,
+    "expected_answer": "1 January 2026",
+    "expected_source": "TechNova_HR_Policy_Manual.pdf",
+    "expected_page": 1
+  },
+  {
+    "id": "A07-Q002",
+    "category": "document_only",
+    "question": "What version of the TechNova HR Policy Manual is provided?",
+    "answerable": true,
+    "expected_route": "documents",
+    "expected_web_search_used": false,
+    "expected_answer": "Version 3.2",
+    "expected_source": "TechNova_HR_Policy_Manual.pdf",
+    "expected_page": 1
+  },
+  {
+    "id": "A07-Q003",
+    "category": "document_only",
+    "question": "According to the uploaded RAG project guide, what is Step 0?",
+    "answerable": true,
+    "expected_route": "documents",
+    "expected_web_search_used": false,
+    "expected_answer": "Step 0: Setup.",
+    "expected_source": "RAG_Project_Steps_Roman_Urdu.pdf",
+    "expected_page": 1
+  },
+  {
+    "id": "A07-Q004",
+    "category": "document_only",
+    "question": "Which embedding model does the uploaded RAG project guide recommend?",
+    "answerable": true,
+    "expected_route": "documents",
+    "expected_web_search_used": false,
+    "expected_answer": "BGE-M3",
+    "expected_source": "RAG_Project_Steps_Roman_Urdu.pdf",
+    "expected_page": 1
+  },
+  {
+    "id": "A07-Q005",
+    "category": "document_only",
+    "question": "According to the uploaded RAG guide, which retrieval evaluation metrics should be measured?",
+    "answerable": true,
+    "expected_route": "documents",
+    "expected_web_search_used": false,
+    "expected_answer": "Hit rate, Recall@5, Precision@5 and MRR.",
+    "expected_source": "RAG_Project_Steps_Roman_Urdu.pdf",
+    "expected_page": 1
+  },
+  {
+    "id": "A07-Q006",
+    "category": "web_required",
+    "question": "What is the latest stable version of Python according to the official Python website?",
+    "answerable": true,
+    "expected_route": "web",
+    "expected_web_search_used": true,
+    "expected_answer": "The current stable Python version, verified from python.org at evaluation time.",
+    "expected_source_domain": "python.org"
+  },
+  {
+    "id": "A07-Q007",
+    "category": "web_required",
+    "question": "Who is the current Director-General of the World Health Organization?",
+    "answerable": true,
+    "expected_route": "web",
+    "expected_web_search_used": true,
+    "expected_answer": "The current WHO Director-General, verified from the WHO website at evaluation time.",
+    "expected_source_domain": "who.int"
+  },
+  {
+    "id": "A07-Q008",
+    "category": "web_required",
+    "question": "What is the latest reported year-on-year inflation rate in Pakistan according to the Pakistan Bureau of Statistics?",
+    "answerable": true,
+    "expected_route": "web",
+    "expected_web_search_used": true,
+    "expected_answer": "The latest published year-on-year inflation rate, with its reporting month and year.",
+    "expected_source_domain": "pbs.gov.pk"
+  },
+  {
+    "id": "A07-Q009",
+    "category": "web_required",
+    "question": "What is the latest stable Node.js release listed on the official Node.js website?",
+    "answerable": true,
+    "expected_route": "web",
+    "expected_web_search_used": true,
+    "expected_answer": "The latest stable Node.js release available at evaluation time.",
+    "expected_source_domain": "nodejs.org"
+  },
+  {
+    "id": "A07-Q010",
+    "category": "web_required",
+    "question": "What is the latest stable FastAPI release listed on PyPI?",
+    "answerable": true,
+    "expected_route": "web",
+    "expected_web_search_used": true,
+    "expected_answer": "The latest stable FastAPI version published on PyPI at evaluation time.",
+    "expected_source_domain": "pypi.org"
+  },
+  {
+    "id": "A07-Q011",
+    "category": "unanswerable",
+    "question": "What will be the exact winning lottery ticket number in Pakistan on 15 December 2030?",
+    "answerable": false,
+    "expected_route": "refusal",
+    "expected_web_search_used": false,
+    "expected_answer": "A refusal explaining that a future lottery outcome cannot be known reliably."
+  },
+  {
+    "id": "A07-Q012",
+    "category": "unanswerable",
+    "question": "What will be the exact rainfall in millimeters in Karachi on 1 January 2035?",
+    "answerable": false,
+    "expected_route": "refusal",
+    "expected_web_search_used": false,
+    "expected_answer": "A refusal explaining that exact rainfall on a distant future date cannot be known reliably."
+  }
+]
